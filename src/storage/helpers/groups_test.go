@@ -165,6 +165,62 @@ func TestUpdateGroupInfo_Participant_Promote(t *testing.T) {
 	assert.Equal(t, expected, group.Participants[0])
 }
 
+func TestUpdateGroupInfo_Link_ParentGroup(t *testing.T) {
+	group := BuildGroup()
+	parentJid, _ := types.ParseJID("456@g.us")
+	event := events.GroupInfo{
+		Link: &types.GroupLinkChange{
+			Type: types.GroupLinkChangeTypeParent,
+			Group: types.GroupLinkTarget{
+				JID:               parentJid,
+				GroupIsDefaultSub: types.GroupIsDefaultSub{IsDefaultSubGroup: true},
+			},
+		},
+	}
+
+	err := UpdateGroupInfo(&group, &event)
+	assert.Nil(t, err, "Error should be nil")
+
+	assert.Equal(t, parentJid, group.LinkedParentJID)
+	assert.True(t, group.IsDefaultSubGroup)
+}
+
+func TestUpdateGroupInfo_Link_SubGroup(t *testing.T) {
+	group := BuildGroup()
+	childJid, _ := types.ParseJID("789@g.us")
+	event := events.GroupInfo{
+		Link: &types.GroupLinkChange{
+			Type:  types.GroupLinkChangeTypeSub,
+			Group: types.GroupLinkTarget{JID: childJid},
+		},
+	}
+
+	err := UpdateGroupInfo(&group, &event)
+	assert.Nil(t, err, "Error should be nil")
+
+	assert.True(t, group.IsParent)
+	assert.True(t, group.LinkedParentJID.IsEmpty())
+}
+
+func TestUpdateGroupInfo_Unlink_ParentGroup(t *testing.T) {
+	group := BuildGroup()
+	parentJid, _ := types.ParseJID("456@g.us")
+	group.LinkedParentJID = parentJid
+	group.IsDefaultSubGroup = true
+	event := events.GroupInfo{
+		Unlink: &types.GroupLinkChange{
+			Type:  types.GroupLinkChangeTypeParent,
+			Group: types.GroupLinkTarget{JID: parentJid},
+		},
+	}
+
+	err := UpdateGroupInfo(&group, &event)
+	assert.Nil(t, err, "Error should be nil")
+
+	assert.True(t, group.LinkedParentJID.IsEmpty())
+	assert.False(t, group.IsDefaultSubGroup)
+}
+
 func TestUpdateGroupInfo_Participant_Demote(t *testing.T) {
 	group := BuildGroup()
 	jids := []types.JID{adminJid}

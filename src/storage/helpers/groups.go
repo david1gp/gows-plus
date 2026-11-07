@@ -37,7 +37,29 @@ func updateGroupParams(group *types.GroupInfo, update *events.GroupInfo) error {
 	if update.MembershipApprovalMode != nil {
 		group.GroupMembershipApprovalMode = *update.MembershipApprovalMode
 	}
+	updateGroupLink(group, update)
 	return nil
+}
+
+// Propagate community link/unlink notifications to the cached group.
+// The event JID is the group the notification is about: a parent_group
+// change means it gained (Link) or lost (Unlink) its linked parent, while
+// a sub_group link means it is a parent (community) gaining a subgroup.
+// Sibling changes and subgroup unlinks carry no cacheable state.
+func updateGroupLink(group *types.GroupInfo, update *events.GroupInfo) {
+	if update.Link != nil {
+		switch update.Link.Type {
+		case types.GroupLinkChangeTypeParent:
+			group.LinkedParentJID = update.Link.Group.JID
+			group.IsDefaultSubGroup = update.Link.Group.IsDefaultSubGroup
+		case types.GroupLinkChangeTypeSub:
+			group.IsParent = true
+		}
+	}
+	if update.Unlink != nil && update.Unlink.Type == types.GroupLinkChangeTypeParent {
+		group.LinkedParentJID = types.EmptyJID
+		group.IsDefaultSubGroup = false
+	}
 }
 
 func isEmpty(jids []types.JID) bool {

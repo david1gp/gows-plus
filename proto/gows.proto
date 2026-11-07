@@ -124,6 +124,10 @@ service MessageService {
   rpc SetGroupJoinApprovalMode(JidBoolRequest) returns (Empty);
   rpc GetGroupRequestParticipants(JidRequest) returns (JsonList);
   rpc UpdateGroupRequestParticipants(UpdateRequestParticipantsRequest) returns (JsonList);
+  rpc LinkGroup(GroupLinkRequest) returns (Empty);
+  rpc UnlinkGroup(GroupLinkRequest) returns (Empty);
+  rpc GetSubGroups(JidRequest) returns (JsonList);
+  rpc GetLinkedGroupsParticipants(JidRequest) returns (JsonList);
 
   //
   // Actions
@@ -314,6 +318,15 @@ message CreateGroupRequest {
   Session session = 1;
   string name = 2;
   repeated string participants = 3;
+  bool is_parent = 4; // create a community instead of a normal group
+  string linked_parent_jid = 5; // create the group inside this community
+}
+
+// Links a subgroup (group_id) into a community (jid). Both are `…@g.us` JIDs.
+message GroupLinkRequest {
+  Session session = 1;
+  string jid = 2; // community (parent)
+  string group_id = 3; // subgroup (child)
 }
 
 message SetPictureRequest {

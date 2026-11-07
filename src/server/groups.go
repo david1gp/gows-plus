@@ -69,6 +69,14 @@ func (s *Server) CreateGroup(ctx context.Context, req *__.CreateGroupRequest) (*
 		Name:         req.Name,
 		Participants: jids,
 	}
+	request.IsParent = req.GetIsParent()
+	if req.GetLinkedParentJid() != "" {
+		parentJID, err := types.ParseJID(req.GetLinkedParentJid())
+		if err != nil {
+			return nil, err
+		}
+		request.LinkedParentJID = parentJID
+	}
 	group, err := cli.CreateGroup(ctx, request)
 	if err != nil {
 		return nil, err
@@ -410,6 +418,78 @@ func (s *Server) GetGroupRequestParticipants(ctx context.Context, req *__.JidReq
 		return nil, err
 	}
 	return toJsonList(result)
+}
+
+func (s *Server) LinkGroup(ctx context.Context, req *__.GroupLinkRequest) (*__.Empty, error) {
+	cli, err := s.Sm.Get(req.GetSession().GetId())
+	if err != nil {
+		return nil, err
+	}
+	parent, err := types.ParseJID(req.GetJid())
+	if err != nil {
+		return nil, err
+	}
+	child, err := types.ParseJID(req.GetGroupId())
+	if err != nil {
+		return nil, err
+	}
+	err = cli.LinkGroup(ctx, parent, child)
+	if err != nil {
+		return nil, err
+	}
+	return &__.Empty{}, nil
+}
+
+func (s *Server) UnlinkGroup(ctx context.Context, req *__.GroupLinkRequest) (*__.Empty, error) {
+	cli, err := s.Sm.Get(req.GetSession().GetId())
+	if err != nil {
+		return nil, err
+	}
+	parent, err := types.ParseJID(req.GetJid())
+	if err != nil {
+		return nil, err
+	}
+	child, err := types.ParseJID(req.GetGroupId())
+	if err != nil {
+		return nil, err
+	}
+	err = cli.UnlinkGroup(ctx, parent, child)
+	if err != nil {
+		return nil, err
+	}
+	return &__.Empty{}, nil
+}
+
+func (s *Server) GetSubGroups(ctx context.Context, req *__.JidRequest) (*__.JsonList, error) {
+	cli, err := s.Sm.Get(req.GetSession().GetId())
+	if err != nil {
+		return nil, err
+	}
+	jid, err := types.ParseJID(req.GetJid())
+	if err != nil {
+		return nil, err
+	}
+	subGroups, err := cli.GetSubGroups(ctx, jid)
+	if err != nil {
+		return nil, err
+	}
+	return toJsonList(subGroups)
+}
+
+func (s *Server) GetLinkedGroupsParticipants(ctx context.Context, req *__.JidRequest) (*__.JsonList, error) {
+	cli, err := s.Sm.Get(req.GetSession().GetId())
+	if err != nil {
+		return nil, err
+	}
+	jid, err := types.ParseJID(req.GetJid())
+	if err != nil {
+		return nil, err
+	}
+	participants, err := cli.GetLinkedGroupsParticipants(ctx, jid)
+	if err != nil {
+		return nil, err
+	}
+	return toJsonList(participants)
 }
 
 func (s *Server) UpdateGroupRequestParticipants(ctx context.Context, req *__.UpdateRequestParticipantsRequest) (*__.JsonList, error) {
