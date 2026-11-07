@@ -125,7 +125,7 @@ func (s *Server) createCommunityRaw(ctx context.Context, cli *gows.GoWS, req *__
 	if err != nil {
 		return nil, err
 	}
-	node := buildCommunityCreateNode(req.GetName(), descriptionID, communityCreateFull)
+	node := buildCommunityCreateNode(req.GetName(), descriptionID, communityCreateMinimal)
 	resp, err := cli.DangerousInternals().SendIQ(ctx, whatsmeow.DangerousInfoQuery{
 		Namespace: "w:g2",
 		Type:      whatsmeow.DangerousInfoQueryType("set"),
