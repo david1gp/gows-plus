@@ -2,10 +2,7 @@ package server
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
-	"strings"
 
 	"github.com/devlikeapro/gows/gows"
 	"github.com/devlikeapro/gows/media"
@@ -57,55 +54,27 @@ func (s *Server) GetGroupInfo(ctx context.Context, req *__.JidRequest) (*__.Json
 	return toJson(info)
 }
 
-// communityCreateVariant selects the child set of the raw community create stanza.
-type communityCreateVariant int
-
-const (
-	// communityCreateFull is the Baileys-exact official shape: description +
-	// parent + allow_non_admin_sub_group_creation + create_general_chat.
-	communityCreateFull communityCreateVariant = iota
-	// communityCreateMinimal is the minimal WA-Web shape: parent +
-	// create_general_chat only.
-	communityCreateMinimal
-)
-
-// buildCommunityCreateNode builds the official-shape community create stanza
-// (tag "create") as a pure function for unit tests. The official path seeds no
-// participants, member mode, or ephemeral nodes in-stanza; participants are
-// added post-create via UpdateGroupParticipants when requested.
-func buildCommunityCreateNode(name string, descriptionID string, variant communityCreateVariant) waBinary.Node {
-	var children []waBinary.Node
-	if variant == communityCreateFull {
-		// Empty description: id only, no body child (Baileys omits the body
-		// node when the description is empty).
-		children = append(children, waBinary.Node{
-			Tag:   "description",
-			Attrs: waBinary.Attrs{"id": descriptionID},
-		})
-	}
-	children = append(children, waBinary.Node{
-		Tag:   "parent",
-		Attrs: waBinary.Attrs{"default_membership_approval_mode": "request_required"},
-	})
-	if variant == communityCreateFull {
-		children = append(children, waBinary.Node{Tag: "allow_non_admin_sub_group_creation"})
-	}
-	children = append(children, waBinary.Node{Tag: "create_general_chat"})
+// buildCommunityCreateNode builds the confirmed minimal WA-Web community
+// create stanza (tag "create") as a pure function for unit tests: children =
+// parent{default_membership_approval_mode: request_required} +
+// create_general_chat. The full Baileys-exact shape (description + parent +
+// allow_non_admin_sub_group_creation + create_general_chat) was falsified
+// live (no server response within the IQ timeout) and is not kept. The path
+// seeds no participants, member mode, or ephemeral nodes in-stanza;
+// participants are added post-create via UpdateGroupParticipants when
+// requested.
+func buildCommunityCreateNode(name string) waBinary.Node {
 	return waBinary.Node{
-		Tag:     "create",
-		Attrs:   waBinary.Attrs{"subject": name},
-		Content: children,
+		Tag:   "create",
+		Attrs: waBinary.Attrs{"subject": name},
+		Content: []waBinary.Node{
+			{
+				Tag:   "parent",
+				Attrs: waBinary.Attrs{"default_membership_approval_mode": "request_required"},
+			},
+			{Tag: "create_general_chat"},
+		},
 	}
-}
-
-// generateCommunityDescriptionID returns a 12-char upper-case hex id for the
-// community description node (Baileys uses generateMessageID()[:12]).
-func generateCommunityDescriptionID() (string, error) {
-	var buf [6]byte
-	if _, err := rand.Read(buf[:]); err != nil {
-		return "", fmt.Errorf("failed to generate community description id: %w", err)
-	}
-	return strings.ToUpper(hex.EncodeToString(buf[:])), nil
 }
 
 // createCommunityRaw creates a community via a raw official-shape IQ stanza,
@@ -121,11 +90,7 @@ func (s *Server) createCommunityRaw(ctx context.Context, cli *gows.GoWS, req *__
 		}
 		jids = append(jids, jid)
 	}
-	descriptionID, err := generateCommunityDescriptionID()
-	if err != nil {
-		return nil, err
-	}
-	node := buildCommunityCreateNode(req.GetName(), descriptionID, communityCreateMinimal)
+	node := buildCommunityCreateNode(req.GetName())
 	resp, err := cli.DangerousInternals().SendIQ(ctx, whatsmeow.DangerousInfoQuery{
 		Namespace: "w:g2",
 		Type:      whatsmeow.DangerousInfoQueryType("set"),
