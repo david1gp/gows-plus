@@ -77,10 +77,37 @@ func buildCommunityCreateNode(name string) waBinary.Node {
 	}
 }
 
+// selectDefaultSubGroup returns the JID of the announcement/default subgroup
+// (the one the server auto-creates with a community) from a GetSubGroups
+// result. It reports false when no entry is flagged IsDefaultSubGroup, or
+// when the flagged entry carries an empty JID. Pure for unit tests.
+func selectDefaultSubGroup(subs []*types.GroupLinkTarget) (types.JID, bool) {
+	for _, sg := range subs {
+		if sg == nil {
+			continue
+		}
+		if !sg.IsDefaultSubGroup {
+			continue
+		}
+		if sg.JID.IsEmpty() {
+			continue
+		}
+		return sg.JID, true
+	}
+	return types.EmptyJID, false
+}
+
 // createCommunityRaw creates a community via a raw official-shape IQ stanza,
 // bypassing whatsmeow's typed CreateGroup (whose parent shape the server
 // rejects with 400, downgrades, or mangles). Plain and linked-subgroup
 // creates keep the whatsmeow CreateGroup path untouched.
+//
+// Supplied participants are seeded into the announcement/default subgroup,
+// never the community parent: a parent group's participants are its admins.
+// The default subgroup is resolved via GetSubGroups with no fallback —
+// neither the parent nor an arbitrary subgroup is substituted. When it
+// cannot be resolved, creation is reported as failed with the community JID
+// included so the caller can clean up.
 func (s *Server) createCommunityRaw(ctx context.Context, cli *gows.GoWS, req *__.CreateGroupRequest) (*__.Json, error) {
 	jids := make([]types.JID, 0, len(req.Participants))
 	for ind, j := range req.Participants {
@@ -122,8 +149,25 @@ func (s *Server) createCommunityRaw(ctx context.Context, cli *gows.GoWS, req *__
 		group.DefaultMembershipApprovalMode = "request_required"
 	}
 	if len(jids) > 0 {
-		if _, err := cli.UpdateGroupParticipants(ctx, communityJID, jids, whatsmeow.ParticipantChangeAdd); err != nil {
-			return nil, err
+		subGroups, err := cli.GetSubGroups(ctx, communityJID)
+		if err != nil {
+			return nil, fmt.Errorf("community %s created but failed to list subgroups for member seeding: %w", communityJID, err)
+		}
+		target, ok := selectDefaultSubGroup(subGroups)
+		if !ok {
+			return nil, fmt.Errorf("community %s created but default announcement subgroup not found among %d subgroups: member seeding refused", communityJID, len(subGroups))
+		}
+		results, err := cli.UpdateGroupParticipants(ctx, target, jids, whatsmeow.ParticipantChangeAdd)
+		if err != nil {
+			return nil, fmt.Errorf("community %s created but failed to add %d participant(s) to default subgroup %s: %w", communityJID, len(jids), target, err)
+		}
+		// UpdateGroupParticipants reports per-participant failures inline
+		// via GroupParticipant.Error rather than the call error, so a
+		// nonzero code must fail the create instead of being ignored.
+		for _, p := range results {
+			if p.Error != 0 {
+				return nil, fmt.Errorf("community %s created but participant %s was not added to default subgroup %s: server error code %d", communityJID, p.JID, target, p.Error)
+			}
 		}
 	}
 	return toJson(group)

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/types"
 )
 
 func childTags(node waBinary.Node) []string {
@@ -61,6 +62,44 @@ func TestBuildCommunityCreateNodeMinimal(t *testing.T) {
 	}
 	if _, ok := childByTag(node, "allow_non_admin_sub_group_creation"); ok {
 		t.Error("minimal stanza must not include allow_non_admin_sub_group_creation")
+	}
+}
+
+func TestSelectDefaultSubGroup(t *testing.T) {
+	announce := types.NewJID("111", types.GroupServer)
+	other := types.NewJID("222", types.GroupServer)
+	link := func(jid types.JID, isDefault bool) *types.GroupLinkTarget {
+		return &types.GroupLinkTarget{
+			JID:               jid,
+			GroupIsDefaultSub: types.GroupIsDefaultSub{IsDefaultSubGroup: isDefault},
+		}
+	}
+	cases := []struct {
+		name    string
+		subs    []*types.GroupLinkTarget
+		wantJID types.JID
+		wantOK  bool
+	}{
+		{name: "nil", subs: nil, wantOK: false},
+		{name: "empty", subs: []*types.GroupLinkTarget{}, wantOK: false},
+		{name: "no default flagged", subs: []*types.GroupLinkTarget{link(other, false)}, wantOK: false},
+		{name: "single default", subs: []*types.GroupLinkTarget{link(announce, true)}, wantJID: announce, wantOK: true},
+		{name: "default among others", subs: []*types.GroupLinkTarget{link(other, false), link(announce, true)}, wantJID: announce, wantOK: true},
+		{name: "nil entries skipped", subs: []*types.GroupLinkTarget{nil, link(announce, true)}, wantJID: announce, wantOK: true},
+		{name: "default with empty JID skipped", subs: []*types.GroupLinkTarget{link(types.EmptyJID, true)}, wantOK: false},
+		{name: "empty-JID default falls through", subs: []*types.GroupLinkTarget{link(types.EmptyJID, true), link(announce, true)}, wantJID: announce, wantOK: true},
+		{name: "first default wins", subs: []*types.GroupLinkTarget{link(announce, true), link(other, true)}, wantJID: announce, wantOK: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := selectDefaultSubGroup(tc.subs)
+			if ok != tc.wantOK {
+				t.Fatalf("expected ok=%v, got %v", tc.wantOK, ok)
+			}
+			if ok && got != tc.wantJID {
+				t.Fatalf("expected JID %s, got %s", tc.wantJID, got)
+			}
+		})
 	}
 }
 
