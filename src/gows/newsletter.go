@@ -123,7 +123,7 @@ const (
 	// whatsmeow has no typed delete, so it rides SendMexIQ like the directory
 	// queries above. Unknown IDs pass convertQueryID through unchanged (web
 	// sessions are unaffected by the desktop remap).
-	queryNewsletterDelete = "300628086396665"
+	queryNewsletterDelete = "30062808666639665"
 	// mutationNewsletterUpdate is whatsmeow's own update doc ID
 	// (xwa2_newsletter_update). Deliberately NOT the Baileys update ID:
 	// doc IDs differ per stack (cf. mute), and SendMexIQ remaps this one

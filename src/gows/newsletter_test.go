@@ -13,7 +13,21 @@ func TestNewsletterDocIDs(t *testing.T) {
 	// Doc IDs are volatile across stacks; pin the design choices so an
 	// accidental swap (e.g. Baileys update ID) fails loudly here.
 	assert.Equal(t, "7150902998257522", mutationNewsletterUpdate)
-	assert.Equal(t, "300628086396665", queryNewsletterDelete)
+	assert.Equal(t, "30062808666639665", queryNewsletterDelete)
+}
+
+func TestNewsletterDocIDs_Shape(t *testing.T) {
+	// GraphQL persisted-query IDs are long all-digit strings; a dropped
+	// digit (cf. the 15-digit delete typo) surfaces as a relay 400.
+	// Every newsletter doc ID must be all digits, length >= 16.
+	for name, id := range map[string]string{
+		"queryNewslettersDirectoryList":   queryNewslettersDirectoryList,
+		"queryNewslettersDirectorySearch": queryNewslettersDirectorySearch,
+		"queryNewsletterDelete":           queryNewsletterDelete,
+		"mutationNewsletterUpdate":        mutationNewsletterUpdate,
+	} {
+		assert.Regexp(t, `^[0-9]{16,}$`, id, "%s must be >= 16 digits", name)
+	}
 }
 
 func TestBuildNewsletterUpdateVariables_Combined(t *testing.T) {
