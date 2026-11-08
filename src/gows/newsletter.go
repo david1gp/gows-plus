@@ -119,6 +119,16 @@ type SearchNewsletterResult struct {
 const (
 	queryNewslettersDirectoryList   = "6190824427689257"
 	queryNewslettersDirectorySearch = "6802402206520139"
+	// queryNewsletterDelete is the Baileys doc ID for xwa2_newsletter_delete_v2.
+	// whatsmeow has no typed delete, so it rides SendMexIQ like the directory
+	// queries above. Unknown IDs pass convertQueryID through unchanged (web
+	// sessions are unaffected by the desktop remap).
+	queryNewsletterDelete = "300628086396665"
+	// mutationNewsletterUpdate is whatsmeow's own update doc ID
+	// (xwa2_newsletter_update). Deliberately NOT the Baileys update ID:
+	// doc IDs differ per stack (cf. mute), and SendMexIQ remaps this one
+	// for desktop sessions automatically.
+	mutationNewsletterUpdate = "7150902998257522"
 )
 
 type Map map[string]interface{}
@@ -317,6 +327,59 @@ func (gows *GoWS) SendNewsletterPollVoteNode(
 		return resp, err
 	}
 	return resp, nil
+}
+
+// NewsletterUpdate carries the optional fields of one combined
+// xwa2_newsletter_update mutation call. PictureBase64 holds the base64 of
+// the already-processed picture bytes; RemovePicture clears the picture
+// and is exclusive with PictureBase64.
+type NewsletterUpdate struct {
+	Name          *string
+	Description   *string
+	PictureBase64 *string
+	RemovePicture bool
+}
+
+// BuildNewsletterUpdateVariables builds the variables payload for the
+// newsletter update Mex mutation. Pure function, unit-tested.
+func BuildNewsletterUpdateVariables(jid string, update NewsletterUpdate) Map {
+	updates := Map{}
+	if update.Name != nil {
+		updates["name"] = *update.Name
+	}
+	if update.Description != nil {
+		updates["description"] = *update.Description
+	}
+	if update.PictureBase64 != nil {
+		updates["picture"] = *update.PictureBase64
+	} else if update.RemovePicture {
+		updates["picture"] = ""
+	}
+	updates["settings"] = nil
+	return Map{
+		"newsletter_id": jid,
+		"updates":       updates,
+	}
+}
+
+// UpdateNewsletter sends one combined metadata update (name, description
+// and/or picture) via the whatsmeow update mutation doc ID.
+func (gows *GoWS) UpdateNewsletter(ctx context.Context, jid types.JID, update NewsletterUpdate) error {
+	_, err := gows.int.SendMexIQ(ctx, mutationNewsletterUpdate, BuildNewsletterUpdateVariables(jid.String(), update))
+	return err
+}
+
+// BuildNewsletterDeleteVariables builds the variables payload for the
+// newsletter delete Mex mutation. Pure function, unit-tested.
+func BuildNewsletterDeleteVariables(jid string) Map {
+	return Map{"newsletter_id": jid}
+}
+
+// DeleteNewsletter deletes a channel via xwa2_newsletter_delete_v2
+// (Baileys doc ID; whatsmeow has no typed delete).
+func (gows *GoWS) DeleteNewsletter(ctx context.Context, jid types.JID) error {
+	_, err := gows.int.SendMexIQ(ctx, queryNewsletterDelete, BuildNewsletterDeleteVariables(jid.String()))
+	return err
 }
 
 var xmlStreamEndNode = &waBinary.Node{Tag: "xmlstreamend"}

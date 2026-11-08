@@ -169,6 +169,8 @@ service MessageService {
   rpc CreateNewsletter(CreateNewsletterRequest) returns (Newsletter);
   rpc NewsletterToggleMute(NewsletterToggleMuteRequest) returns (Empty);
   rpc NewsletterToggleFollow(NewsletterToggleFollowRequest) returns (Empty);
+  rpc DeleteNewsletter(JidRequest) returns (Empty);
+  rpc UpdateNewsletter(UpdateNewsletterRequest) returns (Newsletter);
 
   //
   // Labels
@@ -696,6 +698,15 @@ message NewsletterToggleFollowRequest {
   Session session = 1;
   string jid = 2;
   bool follow = 3;
+}
+
+message UpdateNewsletterRequest {
+  Session session = 1;
+  string jid = 2;
+  optional string name = 3;
+  optional string description = 4;
+  optional bytes picture = 5;
+  bool remove_picture = 6;
 }
 
 
